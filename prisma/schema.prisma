@@ -1,0 +1,283 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  name         String?
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  clients      Client[]
+  projects     Project[]
+  tasks        Task[]
+  invoices     Invoice[]
+  timeEntries  TimeEntry[] @relation("UserTimeEntries")
+  payments     Payment[]
+  expenses     Expense[]
+  goals        Goal[]
+
+  @@map("users")
+}
+
+model Client {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  name      String
+  email     String?
+  phone     String?
+  company   String?
+  address   String?  @db.Text
+  notes     String?  @db.Text
+  createdAt DateTime @default(now()) @map("created_at")
+
+  // Relations
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  projects Project[]
+  invoices Invoice[]
+
+  @@index([userId])
+  @@map("clients")
+}
+
+model Project {
+  id          String        @id @default(uuid())
+  userId      String        @map("user_id")
+  clientId    String        @map("client_id")
+  title       String
+  description String?       @db.Text
+  status      ProjectStatus @default(active)
+  budget      Decimal?      @db.Decimal(10, 2)
+  hourlyRate  Decimal?      @map("hourly_rate") @db.Decimal(10, 2)
+  startDate   DateTime?     @map("start_date")
+  endDate     DateTime?     @map("end_date")
+  deadline    DateTime?
+  color       String?
+  tags        Json?
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @updatedAt @map("updated_at")
+
+  // Relations
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  client      Client      @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  tasks       Task[]
+  timeEntries TimeEntry[]
+  invoices    Invoice[]
+  expenses    Expense[]
+
+  @@index([userId])
+  @@index([clientId])
+  @@map("projects")
+}
+
+enum ProjectStatus {
+  active
+  completed
+  on_hold    @map("on-hold")
+  cancelled
+}
+
+model Task {
+  id             String      @id @default(uuid())
+  userId         String      @map("user_id")
+  projectId      String      @map("project_id")
+  title          String
+  description    String?     @db.Text
+  status         TaskStatus  @default(todo)
+  priority       TaskPriority @default(medium)
+  dueDate        DateTime?   @map("due_date")
+  estimatedHours Decimal?    @map("estimated_hours") @db.Decimal(10, 2)
+  actualHours    Decimal?    @map("actual_hours") @db.Decimal(10, 2)
+  tags           Json?
+  completedAt    DateTime?   @map("completed_at")
+  createdAt      DateTime    @default(now()) @map("created_at")
+  updatedAt      DateTime    @updatedAt @map("updated_at")
+
+  // Relations
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  project     Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  timeEntries TimeEntry[]
+
+  @@index([userId])
+  @@index([projectId])
+  @@map("tasks")
+}
+
+enum TaskStatus {
+  todo
+  in_progress @map("in-progress")
+  review
+  completed
+}
+
+enum TaskPriority {
+  low
+  medium
+  high
+  urgent
+}
+
+model Invoice {
+  id            String        @id @default(uuid())
+  userId        String        @map("user_id")
+  invoiceNumber String        @unique @map("invoice_number")
+  clientId      String        @map("client_id")
+  projectId     String?       @map("project_id")
+  status        InvoiceStatus @default(draft)
+  issueDate     DateTime      @map("issue_date")
+  dueDate       DateTime      @map("due_date")
+  paidDate      DateTime?     @map("paid_date")
+  items         Json
+  subtotal      Decimal       @db.Decimal(10, 2)
+  taxRate       Decimal       @default(0) @map("tax_rate") @db.Decimal(5, 2)
+  taxAmount     Decimal       @default(0) @map("tax_amount") @db.Decimal(10, 2)
+  total         Decimal       @db.Decimal(10, 2)
+  notes         String?       @db.Text
+  createdAt     DateTime      @default(now()) @map("created_at")
+  updatedAt     DateTime      @updatedAt @map("updated_at")
+
+  // Relations
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  client   Client    @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  project  Project?  @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  payments Payment[]
+
+  @@index([userId])
+  @@index([clientId])
+  @@index([projectId])
+  @@map("invoices")
+}
+
+enum InvoiceStatus {
+  paid
+  unpaid
+  overdue
+  draft
+}
+
+model TimeEntry {
+  id          String   @id @default(uuid())
+  userId      String   @map("user_id")
+  projectId   String   @map("project_id")
+  taskId      String?  @map("task_id")
+  description String   @db.Text
+  startTime   DateTime @map("start_time")
+  endTime     DateTime? @map("end_time")
+  duration    Int      // in minutes
+  hourlyRate  Decimal  @map("hourly_rate") @db.Decimal(10, 2)
+  amount      Decimal  @db.Decimal(10, 2)
+  isBillable  Boolean  @default(true) @map("is_billable")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  // Relations
+  user    User     @relation("UserTimeEntries", fields: [userId], references: [id], onDelete: Cascade)
+  project Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  task    Task?    @relation(fields: [taskId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([projectId])
+  @@index([taskId])
+  @@map("time_entries")
+}
+
+model Payment {
+  id            String        @id @default(uuid())
+  userId        String        @map("user_id")
+  invoiceId     String        @map("invoice_id")
+  amount        Decimal       @db.Decimal(10, 2)
+  method        PaymentMethod
+  transactionId String?       @map("transaction_id")
+  date          DateTime
+  notes         String?       @db.Text
+  createdAt     DateTime      @default(now()) @map("created_at")
+
+  // Relations
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([invoiceId])
+  @@map("payments")
+}
+
+enum PaymentMethod {
+  bank_transfer @map("bank-transfer")
+  paypal
+  stripe
+  crypto
+  cash
+  other
+}
+
+model Expense {
+  id           String   @id @default(uuid())
+  userId       String   @map("user_id")
+  projectId    String?  @map("project_id")
+  description  String   @db.Text
+  title        String?  @db.Text
+  category     String
+  amount       Decimal  @db.Decimal(10, 2)
+  date         DateTime
+  receiptUrl   String?  @map("receipt_url") @db.Text
+  isDeductible Boolean  @default(false) @map("is_deductible")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  // Relations
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  project Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([projectId])
+  @@map("expenses")
+}
+
+model Goal {
+  id          String     @id @default(uuid())
+  userId      String     @map("user_id")
+  title       String
+  description String?    @db.Text
+  type        GoalType
+  target      Decimal    @db.Decimal(10, 2)
+  current     Decimal    @default(0) @db.Decimal(10, 2)
+  period      GoalPeriod
+  startDate   DateTime   @map("start_date")
+  endDate     DateTime   @map("end_date")
+  status      GoalStatus @default(active)
+  createdAt   DateTime   @default(now()) @map("created_at")
+  updatedAt   DateTime   @updatedAt @map("updated_at")
+
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("goals")
+}
+
+enum GoalType {
+  revenue
+  hours
+  projects
+  clients
+}
+
+enum GoalPeriod {
+  monthly
+  quarterly
+  yearly
+}
+
+enum GoalStatus {
+  active
+  completed
+}
